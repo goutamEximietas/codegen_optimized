@@ -1,0 +1,117 @@
+// Jenkinsfile for Task Management Web Application CI/CD Pipeline
+// Includes linting, SAST, DAST, build, test, and deployment stages
+
+pipeline {
+    agent any
+
+    environment {
+        // Define environment variables here
+        REGISTRY = "123456789012.dkr.ecr.us-west-2.amazonaws.com/taskapp"
+        IMAGE_NAME = "taskapp"
+        AWS_REGION = "us-west-2"
+        // Credentials IDs configured in Jenkins
+        AWS_CREDENTIALS = "aws-credentials"
+        SONARQUBE_SERVER = "SonarQubeServer"
+        SONARQUBE_TOKEN = credentials('sonarqube-token')
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Lint') {
+            steps {
+                script {
+                    // Example lint commands
+                    sh 'npm install'
+                    sh 'npm run lint'
+                    sh 'shellcheck scripts/*.sh'
+                }
+            }
+        }
+
+        stage('SAST') {
+            steps {
+                script {
+                    // Run SonarQube scanner
+                    withSonarQubeEnv('SonarQubeServer') {
+                        sh 'sonar-scanner -Dsonar.projectKey=taskapp -Dsonar.sources=src'
+                    }
+                }
+            }
+        }
+
+        stage('DAST') {
+            steps {
+                script {
+                    // Run OWASP ZAP baseline scan
+                    sh 'zap-baseline.py -t http://localhost:8080 -r zap_report.html'
+                    archiveArtifacts 'zap_report.html'
+                }
+            }
+        }
+
+        stage('Build') {
+            steps {
+                script {
+                    // Login to AWS ECR
+                    sh '''
+                    aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $REGISTRY
+                    '''
+                    // Build Docker image
+                    sh 'docker build -t $IMAGE_NAME:${env.BUILD_NUMBER} .'
+                    // Tag image
+                    sh 'docker tag $IMAGE_NAME:${env.BUILD_NUMBER} $REGISTRY/$IMAGE_NAME:${env.BUILD_NUMBER}'
+                }
+            }
+        }
+
+        stage('Test') {
+            steps {
+                script {
+                    // Run unit and integration tests
+                    sh 'npm test'
+                }
+            }
+        }
+
+        stage('Push') {
+            steps {
+                script {
+                    // Push image to ECR
+                    sh 'docker push $REGISTRY/$IMAGE_NAME:${env.BUILD_NUMBER}'
+                }
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                script {
+                    // Deploy to Kubernetes using Helm
+                    sh '''
+                    helm upgrade --install taskapp ./kubernetes/helm/taskapp \
+                      --namespace taskapp-prod \
+                      --set image.repository=$REGISTRY/$IMAGE_NAME \
+                      --set image.tag=${env.BUILD_NUMBER} \
+                      --wait
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            cleanWs()
+        }
+        success {
+            echo 'Pipeline completed successfully.'
+        }
+        failure {
+            echo 'Pipeline failed.'
+        }
+    }
+}

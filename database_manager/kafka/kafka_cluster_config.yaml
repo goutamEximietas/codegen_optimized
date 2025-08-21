@@ -1,0 +1,62 @@
+# Kafka Cluster Configuration
+
+cluster:
+  brokers:
+    - kafka1:9092
+    - kafka2:9092
+    - kafka3:9092
+  zookeeper_connect: zk1:2181,zk2:2181,zk3:2181
+
+# Default topic configurations
+default_topic_config:
+  cleanup.policy: delete
+  retention.ms: 604800000  # 7 days
+  segment.bytes: 1073741824  # 1 GB
+  min.insync.replicas: 2
+
+# Dead Letter Queue (DLQ) settings
+DLQ:
+  retention.ms: 1209600000  # 14 days
+  cleanup.policy: delete
+
+# Topic specific overrides
+topics:
+  order-created:
+    partitions: 6
+    replication.factor: 3
+    retention.ms: 604800000
+    cleanup.policy: delete
+    dlq: order-created-dlq
+
+  inventory-reserved:
+    partitions: 4
+    replication.factor: 3
+    retention.ms: 259200000
+    cleanup.policy: compact
+    dlq: inventory-reserved-dlq
+
+  order-status:
+    partitions: 3
+    replication.factor: 3
+    retention.ms: 86400000
+    cleanup.policy: delete
+    dlq: order-status-dlq
+
+# DLQ topics
+  order-created-dlq:
+    partitions: 1
+    replication.factor: 3
+    retention.ms: 1209600000
+    cleanup.policy: delete
+
+  inventory-reserved-dlq:
+    partitions: 1
+    replication.factor: 3
+    retention.ms: 1209600000
+    cleanup.policy: delete
+
+  order-status-dlq:
+    partitions: 1
+    replication.factor: 3
+    retention.ms: 1209600000
+    cleanup.policy: delete

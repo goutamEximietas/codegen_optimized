@@ -1,0 +1,12 @@
+apiVersion: security.istio.io/v1beta1
+kind: RequestAuthentication
+metadata:
+  name: taskapp-jwt
+  namespace: taskapp-prod
+spec:
+  selector:
+    matchLabels:
+      app: taskapp
+  jwtRules:
+  - issuer: "https://issuer.example.com"
+    jwksUri: "https://issuer.example.com/.well-known/jwks.json"
